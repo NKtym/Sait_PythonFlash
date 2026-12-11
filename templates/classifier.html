@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Модель классификации Iris</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1050px; margin: 38px auto; padding: 0 20px; color: #20242b; line-height: 1.5; background: #f7f8fa; }
+        .card { background: #fff; border: 1px solid #e0e3e8; border-radius: 14px; padding: 24px; margin-bottom: 18px; }
+        h1 { margin-top: 0; margin-bottom: 4px; }
+        h2 { font-size: 1.2rem; margin-top: 0; }
+        .muted { color: #68717d; }
+        .metrics { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+        .metric { background: #f3f6fa; padding: 14px; border-radius: 10px; flex: 1 1 18%; min-width: 120px; }
+        .metric span { display: block; color: #68717d; font-size: .88rem; }
+        .metric strong { display: block; font-size: 1.45rem; margin-top: 4px; }
+        .details { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 16px; }
+        form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+        form > div:not(.form-actions) { flex: 1 1 20%; min-width: 175px; }
+        label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: 6px; }
+        input { width: 100%; padding: 11px; border: 1px solid #cbd1d9; border-radius: 8px; font-size: 1rem; }
+        button, .button { display: inline-block; padding: 11px 17px; border: 1px solid #253247; border-radius: 8px; background: #253247; color: white; text-decoration: none; cursor: pointer; font-size: .95rem; }
+        .button.secondary { background: #fff; color: #253247; }
+        .form-actions { flex: 1 1 100%; display: block; margin-top: 8px; }
+        .form-actions > * { margin-right: 10px; vertical-align: middle; min-height: 42px; }
+        .result { border-left: 4px solid #25845c; background: #eef8f2; padding: 16px; border-radius: 8px; margin-top: 18px; }
+        .conclusion { border-left: 4px solid #315f96; background: #eef4fb; }
+        .conclusion p { margin: 8px 0; }
+        .summary-stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+        .summary-stat { background: rgba(255,255,255,.8); border: 1px solid #dce5ef; border-radius: 9px; padding: 12px 15px; flex: 1 1 150px; }
+        .summary-stat span { display: block; color: #68717d; font-size: .88rem; }
+        .summary-stat strong { display: block; font-size: 1.25rem; margin-top: 3px; }
+        .error { border-left: 4px solid #b43a3a; background: #fff0f0; padding: 14px; margin-top: 16px; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e6e9ed; }
+        th { background: #f4f6f8; }
+        .matrix th, .matrix td { text-align: center; }
+        .matrix td.diagonal { background: #e5f3eb; font-weight: 700; }
+        .lower { display: flex; gap: 18px; align-items: stretch; }
+        .lower > .card { flex: 1 1 0; min-width: 0; }
+        @media (max-width: 760px) { .metric { flex-basis: 40%; } .lower { display: block; } .lower > .card { margin-bottom: 18px; } }
+        @media (max-width: 440px) { form > div:not(.form-actions) { flex-basis: 100%; } }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Модель классификации Iris</h1>
+    <p class="muted">Логистическая регрессия определяет вид ириса по четырём измеряемым характеристикам цветка.</p>
+    <div class="details">
+        <span><strong>Набор данных:</strong> Iris</span>
+        <span><strong>Объектов:</strong> {{ dataset_size }}</span>
+        <span><strong>Обучение:</strong> {{ train_size }} (80%)</span>
+        <span><strong>Тест:</strong> {{ test_size }} (20%)</span>
+    </div>
+    <div class="metrics">
+        <div class="metric"><span>Accuracy</span><strong>{{ "%.1f"|format(metrics.accuracy * 100) }}%</strong></div>
+        <div class="metric"><span>Precision</span><strong>{{ "%.1f"|format(metrics.precision * 100) }}%</strong></div>
+        <div class="metric"><span>Recall</span><strong>{{ "%.1f"|format(metrics.recall * 100) }}%</strong></div>
+        <div class="metric"><span>F1-score</span><strong>{{ "%.1f"|format(metrics.f1 * 100) }}%</strong></div>
+    </div>
+</div>
+
+<div class="card conclusion">
+    <h2>Итоговые выводы по результатам обучения</h2>
+    <p>{{ model_conclusion }}</p>
+    <div class="summary-stats">
+        <div class="summary-stat"><span>Правильно классифицировано</span><strong>{{ correct_predictions }} из {{ test_size }}</strong></div>
+        <div class="summary-stat"><span>Ошибок классификации</span><strong>{{ incorrect_predictions }}</strong></div>
+        <div class="summary-stat"><span>Доля правильных ответов</span><strong>{{ "%.1f"|format(metrics.accuracy * 100) }}%</strong></div>
+    </div>
+    {% if class_errors %}
+    <p><strong>Характер ошибок:</strong></p>
+    <ul>
+        {% for item in class_errors %}<li>{{ item }}</li>{% endfor %}
+    </ul>
+    {% else %}
+    <p>На тестовой выборке ошибок классификации не обнаружено.</p>
+    {% endif %}
+    <p class="muted">Вывод относится к использованному набору Iris и выбранному разделению данных. Для практического применения на других данных модель необходимо дополнительно проверить.</p>
+</div>
+
+<div class="card">
+    <h2>Проверка модели</h2>
+    <p class="muted">Введите длину и ширину чашелистика и лепестка в сантиметрах. В качестве примера указаны значения, характерные для setosa.</p>
+    <form method="post">
+        {% for index in range(4) %}
+        <div>
+            <label for="feature_{{ index }}">{{ feature_names[index] }}</label>
+            <input id="feature_{{ index }}" name="feature_{{ index }}" type="number" min="0.01" max="10" step="0.1" value="{{ values[index] }}" required>
+        </div>
+        {% endfor %}
+        <div class="form-actions">
+            <button type="submit">Классифицировать</button>
+            <a class="button secondary" href="/">На главную</a>
+        </div>
+    </form>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% if prediction %}
+    <div class="result">
+        <strong>Результат: {{ prediction.class_name }}</strong><br>
+        Уверенность модели: {{ "%.1f"|format(prediction.confidence * 100) }}%
+        <table>
+            <thead><tr><th>Класс</th><th>Вероятность</th></tr></thead>
+            <tbody>
+            {% for item in prediction.probabilities %}
+                <tr><td>{{ item.class_name }}</td><td>{{ "%.1f"|format(item.value * 100) }}%</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+
+<div class="lower">
+    <div class="card">
+        <h2>Матрица ошибок</h2>
+        <p class="muted">Строки — фактический класс, столбцы — предсказанный.</p>
+        <table class="matrix">
+            <thead><tr><th>Факт / прогноз</th>{% for name in class_names %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for row_index in range(confusion_matrix|length) %}
+                <tr><th>{{ class_names[row_index] }}</th>
+                {% for col_index in range(confusion_matrix[row_index]|length) %}
+                    <td class="{% if col_index == row_index %}diagonal{% endif %}">{{ confusion_matrix[row_index][col_index] }}</td>
+                {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card">
+        <h2>Распределение объектов</h2>
+        <table>
+            <thead><tr><th>Класс</th><th>Количество</th></tr></thead>
+            <tbody>
+            {% for name in class_names %}<tr><td>{{ name }}</td><td>{{ class_counts[loop.index0] }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        <p class="muted">В каждом классе по 50 наблюдений. Разделение выполнено с сохранением пропорций классов.</p>
+        <h2 style="margin-top:22px">Метрики по классам</h2>
+        <table>
+            <thead><tr><th>Класс</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
+            <tbody>
+            {% for name in class_names %}
+                <tr>
+                    <td>{{ name }}</td>
+                    <td>{{ "%.2f"|format(class_report[name]["precision"]) }}</td>
+                    <td>{{ "%.2f"|format(class_report[name]["recall"]) }}</td>
+                    <td>{{ "%.2f"|format(class_report[name]["f1-score"]) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>
