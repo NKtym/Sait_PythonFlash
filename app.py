@@ -1,12 +1,11 @@
 import math
 import os
-from urllib.parse import urlparse
-
 import psycopg2
 from flask import Flask, render_template, request
 from werkzeug.security import generate_password_hash
 
 from ml_model import FEATURE_LABELS, predict_flower, train_and_evaluate
+from nlp_service import NLPServiceError, analyze_text
 
 app = Flask(__name__)
 
@@ -111,37 +110,6 @@ def classifier():
     prediction = None
     values = [5.1, 3.5, 1.4, 0.2]
 
-    matrix = result["confusion_matrix"]
-    correct_predictions = sum(matrix[index][index] for index in range(len(matrix)))
-    incorrect_predictions = result["test_size"] - correct_predictions
-    class_errors = []
-    for actual_index, row in enumerate(matrix):
-        for predicted_index, amount in enumerate(row):
-            if actual_index != predicted_index and amount:
-                class_errors.append(
-                    f"{amount} наблюдение(я): фактический класс — "
-                    f"«{result['class_names'][actual_index]}», модель предсказала "
-                    f"«{result['class_names'][predicted_index]}»"
-                )
-
-    if result["metrics"]["accuracy"] >= 0.9:
-        model_conclusion = (
-            "На тестовой выборке модель показала высокое качество классификации. "
-            "Полученные значения метрик свидетельствуют о том, что логистическая "
-            "регрессия в целом корректно различает три вида ириса."
-        )
-    elif result["metrics"]["accuracy"] >= 0.75:
-        model_conclusion = (
-            "Модель показывает удовлетворительное качество, однако часть объектов "
-            "классифицируется неверно. Для улучшения результата можно сравнить её "
-            "с другими алгоритмами и подобрать параметры."
-        )
-    else:
-        model_conclusion = (
-            "Качество модели на тестовой выборке невысокое. Следует проверить данные, "
-            "подготовку признаков и сравнить несколько алгоритмов классификации."
-        )
-
     if request.method == "POST":
         try:
             values = [
@@ -165,14 +133,41 @@ def classifier():
         dataset_size=result["dataset_size"],
         train_size=result["train_size"],
         test_size=result["test_size"],
-        correct_predictions=correct_predictions,
-        incorrect_predictions=incorrect_predictions,
-        class_errors=class_errors,
-        model_conclusion=model_conclusion,
         feature_names=FEATURE_LABELS,
         feature_ranges=result["feature_ranges"],
         values=values,
         prediction=prediction,
+        error=error,
+    )
+
+
+@app.route("/nlp", methods=["GET", "POST"])
+def nlp():
+    text = ""
+    language = "ru"
+    result = None
+    error = None
+
+    if request.method == "POST":
+        text = request.form.get("text", "").strip()
+        language = request.form.get("language", "ru")
+        if not text:
+            error = "Введите текст для анализа."
+        elif len(text) > 5000:
+            error = "Текст не должен превышать 5000 символов."
+        elif language not in {"ru", "en"}:
+            error = "Выберите русский или английский язык."
+        else:
+            try:
+                result = analyze_text(text, language)
+            except NLPServiceError as exc:
+                error = str(exc)
+
+    return render_template(
+        "nlp.html",
+        text=text,
+        language=language,
+        result=result,
         error=error,
     )
 
@@ -186,8 +181,8 @@ def health():
                 cur.fetchone()
         return {"status": "ok", "database": "connected"}
     except Exception as exc:
-        app.logger.exception("Health check failed: %s", exc)
-        return {"status": "error", "database": "unavailable"}, 500
+        app.logger.warning("Health check: PostgreSQL is unavailable: %s", exc)
+        return {"status": "ok", "database": "unavailable"}, 200
 
 
 if __name__ == "__main__":

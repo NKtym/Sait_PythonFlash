@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Интеллектуальный анализ текста</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1050px; margin: 38px auto; padding: 0 20px; color: #20242b; line-height: 1.5; background: #f7f8fa; }
+        .card { background: #fff; border: 1px solid #e0e3e8; border-radius: 14px; padding: 24px; margin-bottom: 18px; }
+        h1 { margin: 0 0 6px; }
+        h2 { font-size: 1.2rem; margin-top: 0; }
+        h3 { font-size: 1rem; margin-bottom: 8px; }
+        .muted { color: #68717d; }
+        label { display: block; font-size: .92rem; font-weight: 600; margin-bottom: 7px; }
+        textarea, select { width: 100%; padding: 12px; border: 1px solid #cbd1d9; border-radius: 8px; font: inherit; }
+        textarea { min-height: 155px; resize: vertical; }
+        select { max-width: 280px; background: #fff; }
+        .field { margin: 16px 0; }
+        button, .button { display: inline-block; padding: 11px 17px; border: 1px solid #253247; border-radius: 8px; background: #253247; color: white; text-decoration: none; cursor: pointer; font-size: .95rem; }
+        .button.secondary { background: #fff; color: #253247; }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+        .error { border-left: 4px solid #b43a3a; background: #fff0f0; padding: 14px; margin-top: 16px; border-radius: 8px; }
+        .metrics { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 15px; }
+        .metric { flex: 1 1 170px; background: #f3f6fa; padding: 13px; border-radius: 9px; }
+        .metric span { display: block; color: #68717d; font-size: .88rem; }
+        .metric strong { display: block; font-size: 1.2rem; margin-top: 3px; }
+        .sample { padding: 7px 10px; background: #fff; color: #253247; border: 1px solid #cbd1d9; border-radius: 7px; cursor: pointer; }
+        .note { background: #f3f6fa; border-radius: 9px; padding: 13px 15px; }
+        .pill-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+        .pill-list li { background: #edf2f8; border-radius: 20px; padding: 6px 11px; }
+        .positive { border-left: 4px solid #25845c; }
+        .negative { border-left: 4px solid #b43a3a; }
+        .neutral { border-left: 4px solid #7d8794; }
+        .mixed { border-left: 4px solid #b18128; }
+        .result-box { background: #f7f9fc; padding: 16px; border-radius: 9px; margin-top: 14px; }
+        .meta { font-size: .85rem; color: #68717d; overflow-wrap: anywhere; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e6e9ed; vertical-align: top; }
+        th { background: #f4f6f8; }
+        @media (max-width: 600px) { body { margin: 18px auto; } .card { padding: 17px; } table { font-size: .9rem; } th, td { padding: 7px; } }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Интеллектуальный анализ текста</h1>
+    <p class="muted">Приложение обращается к бесплатной модели через OpenRouter. Сервис определяет тональность, выделяет ключевые слова и сущности, а также формирует краткое содержание текста.</p>
+    <form method="post">
+        <div class="field">
+            <label for="language">Язык исходного текста</label>
+            <select id="language" name="language">
+                <option value="ru" {% if language == 'ru' %}selected{% endif %}>Русский</option>
+                <option value="en" {% if language == 'en' %}selected{% endif %}>Английский</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="text">Текст для анализа</label>
+            <textarea id="text" name="text" maxlength="5000" required placeholder="Введите текст объёмом до 5000 символов">{{ text }}</textarea>
+            <p class="muted">Допускается до 5000 символов. Текст отправляется в OpenRouter для обработки выбранной бесплатной моделью.</p>
+        </div>
+        <div class="actions">
+            <button type="submit">Проанализировать текст</button>
+            <a class="button secondary" href="/">На главную</a>
+        </div>
+    </form>
+    <div class="field">
+        <label>Примеры для проверки</label>
+        <div class="actions">
+            <button class="sample" type="button" data-lang="ru" data-text="Компания Яндекс открыла новый офис в Санкт Петербурге. Сотрудники компании представили проект умного транспорта. Новый проект получил положительные отзывы жителей.">Русский текст</button>
+            <button class="sample" type="button" data-lang="en" data-text="The new application is very useful. The interface is clear, the service works quickly, and the support team helped me solve the problem. I am very satisfied with the result.">Положительный текст</button>
+            <button class="sample" type="button" data-lang="en" data-text="The application is slow and unreliable. The latest update caused several errors, and customer support did not solve the problem. I am disappointed with this service.">Отрицательный текст</button>
+        </div>
+    </div>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+</div>
+
+{% if result %}
+<div class="card">
+    <h2>Результаты анализа</h2>
+    <div class="result-box {{ result.sentiment }}">
+        <div class="metrics">
+            <div class="metric"><span>Определённая тональность</span><strong>{{ result.sentiment_label }}</strong></div>
+            <div class="metric"><span>Оценка тональности</span><strong>{{ "%.2f"|format(result.sentiment_score) }}</strong></div>
+            <div class="metric"><span>Язык исходного текста</span><strong>{{ result.language_name }}</strong></div>
+        </div>
+        <p>{{ result.explanation }}</p>
+        <p class="muted">Оценка является интерпретацией языковой модели и находится в диапазоне от минус единицы до плюс единицы.</p>
+    </div>
+    <h3 style="margin-top:22px">Краткое содержание</h3>
+    <p>{{ result.summary }}</p>
+    <h3>Ключевые слова</h3>
+    {% if result.keywords %}
+        <ul class="pill-list">{% for keyword in result.keywords %}<li>{{ keyword }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Ключевые слова не обнаружены.</p>{% endif %}
+    <h3>Распознанные сущности</h3>
+    {% if result.entities %}
+    <table>
+        <thead><tr><th>Название</th><th>Тип</th></tr></thead>
+        <tbody>{% for entity in result.entities %}<tr><td>{{ entity.name }}</td><td>{{ entity.type }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p class="muted">Сервис не выделил отдельные сущности в данном тексте.</p>{% endif %}
+    <p class="meta">Модель, выбранная OpenRouter: {{ result.model }}</p>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>Как работает анализ</h2>
+    <p class="muted">После отправки формы Flask передаёт текст в OpenRouter через API. В запросе используется модель openrouter/free, которая выбирает одну из доступных бесплатных моделей. Ответ возвращается в формате JSON и отображается на странице.</p>
+    <p class="muted">Бесплатные модели имеют ограничения по частоте запросов и доступности. Поэтому при превышении лимита или временной недоступности выбранной модели приложение показывает сообщение об ошибке.</p>
+</div>
+<script>
+    document.querySelectorAll('.sample').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.getElementById('language').value = button.dataset.lang;
+            document.getElementById('text').value = button.dataset.text;
+        });
+    });
+</script>
+</body>
+</html>

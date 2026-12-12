@@ -25,12 +25,6 @@
         .form-actions { flex: 1 1 100%; display: block; margin-top: 8px; }
         .form-actions > * { margin-right: 10px; vertical-align: middle; min-height: 42px; }
         .result { border-left: 4px solid #25845c; background: #eef8f2; padding: 16px; border-radius: 8px; margin-top: 18px; }
-        .conclusion { border-left: 4px solid #315f96; background: #eef4fb; }
-        .conclusion p { margin: 8px 0; }
-        .summary-stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
-        .summary-stat { background: rgba(255,255,255,.8); border: 1px solid #dce5ef; border-radius: 9px; padding: 12px 15px; flex: 1 1 150px; }
-        .summary-stat span { display: block; color: #68717d; font-size: .88rem; }
-        .summary-stat strong { display: block; font-size: 1.25rem; margin-top: 3px; }
         .error { border-left: 4px solid #b43a3a; background: #fff0f0; padding: 14px; margin-top: 16px; border-radius: 8px; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
         th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e6e9ed; }
@@ -59,25 +53,6 @@
         <div class="metric"><span>Recall</span><strong>{{ "%.1f"|format(metrics.recall * 100) }}%</strong></div>
         <div class="metric"><span>F1-score</span><strong>{{ "%.1f"|format(metrics.f1 * 100) }}%</strong></div>
     </div>
-</div>
-
-<div class="card conclusion">
-    <h2>Итоговые выводы по результатам обучения</h2>
-    <p>{{ model_conclusion }}</p>
-    <div class="summary-stats">
-        <div class="summary-stat"><span>Правильно классифицировано</span><strong>{{ correct_predictions }} из {{ test_size }}</strong></div>
-        <div class="summary-stat"><span>Ошибок классификации</span><strong>{{ incorrect_predictions }}</strong></div>
-        <div class="summary-stat"><span>Доля правильных ответов</span><strong>{{ "%.1f"|format(metrics.accuracy * 100) }}%</strong></div>
-    </div>
-    {% if class_errors %}
-    <p><strong>Характер ошибок:</strong></p>
-    <ul>
-        {% for item in class_errors %}<li>{{ item }}</li>{% endfor %}
-    </ul>
-    {% else %}
-    <p>На тестовой выборке ошибок классификации не обнаружено.</p>
-    {% endif %}
-    <p class="muted">Вывод относится к использованному набору Iris и выбранному разделению данных. Для практического применения на других данных модель необходимо дополнительно проверить.</p>
 </div>
 
 <div class="card">
