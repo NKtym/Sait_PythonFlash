@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 
 from ml_model import FEATURE_LABELS, predict_flower, train_and_evaluate
 from nlp_service import NLPServiceError, analyze_text
+from agile_data import SPRINTS, TEAM_ROLES, STATUS_LABELS
 
 app = Flask(__name__)
 
@@ -169,6 +170,17 @@ def nlp():
         language=language,
         result=result,
         error=error,
+    )
+
+
+@app.route("/agile")
+def agile():
+    """Project board for the two educational Agile sprints."""
+    return render_template(
+        "agile.html",
+        sprints=SPRINTS,
+        team_roles=TEAM_ROLES,
+        status_labels=STATUS_LABELS,
     )
 
 

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agile проект | Flask</title>
+  <style>
+    :root { --ink:#192638; --muted:#66758a; --line:#dce4ee; --panel:#fff; --page:#f3f6fa; --accent:#315f9e; --green:#23744f; --amber:#946318; --red:#9c4545; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--page); color:var(--ink); font-family:Arial,sans-serif; line-height:1.5; }
+    .wrap { max-width:1180px; margin:34px auto; padding:0 22px 48px; }
+    .topline { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:22px; }
+    .back { color:var(--accent); text-decoration:none; font-weight:700; }
+    .eyebrow { color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:1.4px; font-weight:700; }
+    h1 { font-size:32px; line-height:1.2; margin:5px 0 8px; }
+    h2 { font-size:21px; margin:0 0 8px; }
+    h3 { font-size:16px; margin:0 0 6px; }
+    p { margin:6px 0; }
+    .muted { color:var(--muted); }
+    .hero { border-radius:18px; padding:28px 30px; color:white; background:linear-gradient(120deg,#1e3556,#315f9e); box-shadow:0 10px 24px rgba(24,48,80,.12); }
+    .hero .eyebrow { color:#c8dcf7; }
+    .hero p { color:#e4edf9; max-width:780px; }
+    .hero a { color:white; }
+    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:18px 0 26px; }
+    .stat, .panel, .sprint, .role { background:var(--panel); border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 12px rgba(30,55,80,.035); }
+    .stat { padding:16px 18px; }
+    .stat strong { display:block; font-size:26px; line-height:1.2; }
+    .stat span { color:var(--muted); font-size:13px; }
+    .section-head { display:flex; justify-content:space-between; align-items:end; gap:15px; margin:28px 0 12px; }
+    .section-head p { color:var(--muted); font-size:13px; }
+    .sprint-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .sprint { padding:18px 20px; }
+    .sprint-top { display:flex; justify-content:space-between; gap:12px; align-items:start; }
+    .sprint-number { background:#e9f0fa; color:var(--accent); border-radius:8px; padding:5px 9px; font-weight:700; font-size:12px; white-space:nowrap; }
+    .period { color:var(--muted); font-size:12px; }
+    .progress-track { height:9px; border-radius:20px; overflow:hidden; background:#e9edf3; margin:12px 0 7px; }
+    .progress-fill { width:0; height:100%; border-radius:20px; background:linear-gradient(90deg,#4d83bd,#3a9a70); transition:width .2s ease; }
+    .progress-caption { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; }
+    .filterbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .filter-btn, .reset-btn { border:1px solid var(--line); border-radius:8px; padding:8px 13px; background:white; color:var(--ink); cursor:pointer; font-weight:700; }
+    .filter-btn.active { color:white; border-color:var(--accent); background:var(--accent); }
+    .reset-btn { margin-left:auto; color:#7f4545; }
+    .task-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .task { background:white; border:1px solid var(--line); border-radius:13px; padding:15px 16px; min-width:0; }
+    .task[hidden] { display:none; }
+    .task-head { display:flex; justify-content:space-between; gap:12px; align-items:start; }
+    .task-id { color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.6px; }
+    .priority { white-space:nowrap; font-size:11px; padding:3px 8px; border-radius:20px; background:#fff3dc; color:var(--amber); }
+    .priority.high { background:#fdeaea; color:var(--red); }
+    .task p { color:var(--muted); font-size:13px; margin:8px 0 12px; }
+    .task-meta { display:flex; flex-wrap:wrap; gap:7px; align-items:center; justify-content:space-between; }
+    .owner, .estimate { color:var(--muted); font-size:11px; }
+    .status-select { width:100%; margin-top:12px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:#f9fbfd; color:var(--ink); font-weight:700; }
+    .roles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .role { padding:15px; }
+    .role .person { display:inline-block; margin-top:8px; background:#eef3f8; padding:4px 8px; border-radius:6px; font-size:12px; }
+    .note { border-left:4px solid #7598c3; background:#edf3fa; border-radius:8px; padding:13px 15px; color:#455a73; font-size:13px; margin-top:16px; }
+    .retro-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .panel { padding:17px 19px; }
+    .panel ul { margin:8px 0 0; padding-left:19px; color:#4f6074; font-size:13px; }
+    .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:30px; }
+    @media(max-width:850px) { .stats {grid-template-columns:repeat(2,1fr)} .roles {grid-template-columns:repeat(2,1fr)} .sprint-grid,.task-list,.retro-grid {grid-template-columns:1fr} }
+    @media(max-width:520px) { .wrap {padding:0 13px 32px; margin:18px auto} .hero {padding:22px 19px} h1 {font-size:26px} .stats {gap:8px} .stat {padding:12px} .stat strong {font-size:22px} .section-head {align-items:start; flex-direction:column} .reset-btn {margin-left:0} .roles {grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <div class="topline"><a class="back" href="/">← На главную</a><span class="eyebrow">Практическое занятие №4</span></div>
+  <section class="hero">
+    <div class="eyebrow">Управление разработкой · Agile</div>
+    <h1>План проекта и доска спринтов</h1>
+    <p>Учебный проект Flask приложения развивается короткими итерациями. На доске собраны задачи двух спринтов, их приоритеты, ответственные роли и текущее состояние.</p>
+  </section>
+
+  {% set totals = namespace(total=0, done=0, active=0) %}
+  {% for sprint in sprints %}
+    {% for task in sprint.tasks %}
+      {% set totals.total = totals.total + 1 %}
+      {% if task.status == 'done' %}{% set totals.done = totals.done + 1 %}{% endif %}
+      {% if task.status == 'in_progress' %}{% set totals.active = totals.active + 1 %}{% endif %}
+    {% endfor %}
+  {% endfor %}
+  <section class="stats" aria-label="Общий прогресс проекта">
+    <div class="stat"><strong id="total-count">{{ totals.total }}</strong><span>Всего задач</span></div>
+    <div class="stat"><strong id="done-count">{{ totals.done }}</strong><span>Выполнено</span></div>
+    <div class="stat"><strong id="active-count">{{ totals.active }}</strong><span>В работе</span></div>
+    <div class="stat"><strong id="overall-progress">{{ (totals.done / totals.total * 100)|round|int if totals.total else 0 }}%</strong><span>Общий прогресс</span></div>
+  </section>
+
+  <div class="section-head"><div><h2>План двух спринтов</h2><p>Каждый спринт рассчитан на пять рабочих дней.</p></div></div>
+  <section class="sprint-grid">
+    {% for sprint in sprints %}
+    <article class="sprint" data-sprint-summary="{{ sprint.id }}">
+      <div class="sprint-top">
+        <div><span class="period">{{ sprint.period }}</span><h3>Спринт {{ sprint.number }}. {{ sprint.title }}</h3></div>
+        <span class="sprint-number">{{ sprint.tasks|length }} задач</span>
+      </div>
+      <p class="muted"><strong>Цель:</strong> {{ sprint.goal }}</p>
+      {% set sprint_done = sprint.tasks | selectattr('status', 'equalto', 'done') | list | length %}
+      {% set sprint_percent = (sprint_done / sprint.tasks|length * 100)|round|int if sprint.tasks|length else 0 %}
+      <div class="progress-track"><div class="progress-fill" data-progress-fill="{{ sprint.id }}" style="width:{{ sprint_percent }}%"></div></div>
+      <div class="progress-caption"><span data-progress-label="{{ sprint.id }}">{{ sprint_done }} из {{ sprint.tasks|length }} выполнено</span><strong data-progress-percent="{{ sprint.id }}">{{ sprint_percent }}%</strong></div>
+      <p class="muted" style="font-size:12px; margin-top:12px"><strong>Результат:</strong> {{ sprint.result }}</p>
+    </article>
+    {% endfor %}
+  </section>
+
+  <div class="section-head"><div><h2>Доска задач</h2><p>Изменяйте статус задачи. Выбранные значения сохраняются в этом браузере.</p></div></div>
+  <div class="filterbar" role="group" aria-label="Фильтр задач" style="margin-bottom:13px">
+    <button class="filter-btn active" type="button" data-filter="all">Все задачи</button>
+    <button class="filter-btn" type="button" data-filter="sprint-1">Спринт 1</button>
+    <button class="filter-btn" type="button" data-filter="sprint-2">Спринт 2</button>
+    <button class="reset-btn" type="button" id="reset-board">Сбросить статусы</button>
+  </div>
+  <section class="task-list" id="task-list">
+    {% for sprint in sprints %}
+      {% for task in sprint.tasks %}
+      <article class="task" data-task-id="{{ task.id }}" data-sprint="{{ sprint.id }}" data-default-status="{{ task.status }}">
+        <div class="task-head"><span class="task-id">{{ task.id }} · СПРИНТ {{ sprint.number }}</span><span class="priority {% if task.priority == 'Высокий' %}high{% endif %}">{{ task.priority }} приоритет</span></div>
+        <h3>{{ task.title }}</h3>
+        <p>{{ task.description }}</p>
+        <div class="task-meta"><span class="owner">Ответственный: {{ task.owner }}</span><span class="estimate">Оценка: {{ task.estimate }} балл(а)</span></div>
+        <select class="status-select" aria-label="Статус задачи {{ task.id }}">
+          {% for status, label in status_labels.items() %}
+          <option value="{{ status }}" {% if task.status == status %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </article>
+      {% endfor %}
+    {% endfor %}
+  </section>
+
+  <div class="section-head"><div><h2>Роли в проекте</h2><p>Для учебного проекта роли разделены по Scrum ответственности.</p></div></div>
+  <section class="roles">
+    {% for role in team_roles %}
+    <article class="role"><h3>{{ role.name }}</h3><p class="muted" style="font-size:13px">{{ role.description }}</p><span class="person">{{ role.person }}</span></article>
+    {% endfor %}
+  </section>
+  <div class="note">В данном учебном проекте работу выполняет один обучающийся, поэтому роли Product Owner, Scrum Master, разработчика и тестировщика совмещены. Это распределение ответственности, а не указание на наличие нескольких участников команды. Состояние доски хранится в localStorage браузера и не требует отдельной базы данных.</div>
+
+  <div class="section-head"><div><h2>Итоги спринтов</h2><p>Краткая фиксация результата по завершении каждой итерации.</p></div></div>
+  <section class="retro-grid">
+    <article class="panel"><h3>Спринт 1</h3><ul><li>Создано базовое Flask приложение и подготовлено размещение на Render.</li><li>Добавлены регистрация пользователей, PostgreSQL и административная страница.</li><li>Внедрена модель Iris и веб интерфейс с метриками классификации.</li></ul></article>
+    <article class="panel"><h3>Спринт 2</h3><ul><li>Подключён OpenRouter для обработки естественного языка.</li><li>Добавлены отображение результатов NLP, проверка ошибок и автоматические тесты.</li><li>Создана Agile доска. Для завершения остаётся контрольный реальный запрос к OpenRouter на Render.</li></ul></article>
+  </section>
+  <p class="foot">Учебный проект · Flask · Agile · Два последовательных спринта</p>
+</main>
+<script>
+(() => {
+  const STORAGE_KEY = "sait-pythonflash-agile-lab4-v1";
+  const tasks = [...document.querySelectorAll(".task")];
+  const selects = [...document.querySelectorAll(".status-select")];
+  const labels = {todo: "К выполнению", in_progress: "В работе", done: "Выполнено"};
+
+  function readState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch (error) {
+      return {};
+    }
+  }
+  let state = readState();
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (error) { console.warn("Не удалось сохранить доску в браузере", error); }
+  }
+  selects.forEach(select => {
+    const card = select.closest(".task");
+    const taskId = card.dataset.taskId;
+    if (state[taskId] && labels[state[taskId]]) select.value = state[taskId];
+    select.addEventListener("change", () => {
+      state[taskId] = select.value;
+      saveState();
+      updateStats();
+    });
+  });
+
+  function updateStats() {
+    const values = tasks.map(card => card.querySelector("select").value);
+    const done = values.filter(value => value === "done").length;
+    const active = values.filter(value => value === "in_progress").length;
+    document.getElementById("total-count").textContent = values.length;
+    document.getElementById("done-count").textContent = done;
+    document.getElementById("active-count").textContent = active;
+    document.getElementById("overall-progress").textContent = Math.round(done / Math.max(values.length, 1) * 100) + "%";
+    document.querySelectorAll("[data-sprint-summary]").forEach(box => {
+      const sprintId = box.dataset.sprintSummary;
+      const sprintTasks = tasks.filter(card => card.dataset.sprint === sprintId);
+      const completed = sprintTasks.filter(card => card.querySelector("select").value === "done").length;
+      const percent = Math.round(completed / Math.max(sprintTasks.length, 1) * 100);
+      box.querySelector("[data-progress-fill]").style.width = percent + "%";
+      box.querySelector("[data-progress-label]").textContent = completed + " из " + sprintTasks.length + " выполнено";
+      box.querySelector("[data-progress-percent]").textContent = percent + "%";
+    });
+  }
+
+  document.querySelectorAll(".filter-btn").forEach(button => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll(".filter-btn").forEach(item => item.classList.remove("active"));
+      button.classList.add("active");
+      const filter = button.dataset.filter;
+      tasks.forEach(card => { card.hidden = filter !== "all" && card.dataset.sprint !== filter; });
+    });
+  });
+  document.getElementById("reset-board").addEventListener("click", () => {
+    if (!window.confirm("Вернуть исходные статусы всех задач?")) return;
+    state = {};
+    selects.forEach(select => { select.value = select.closest(".task").dataset.defaultStatus; });
+    saveState();
+    updateStats();
+  });
+  updateStats();
+})();
+</script>
+</body>
+</html>
