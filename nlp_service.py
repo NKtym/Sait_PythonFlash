@@ -137,6 +137,11 @@ def analyze_text(text, language):
             "API ключ не настроен. Добавьте OPENROUTER_API_KEY "
             "в переменные окружения Render."
         )
+    if not api_key.isascii():
+        raise NLPServiceError(
+            "OPENROUTER_API_KEY содержит недопустимые символы. "
+            "В Render нужно вставить именно ключ из OpenRouter, без поясняющего текста."
+        )
 
     if language not in LANGUAGE_NAMES:
         raise NLPServiceError("Выберите русский или английский язык.")
@@ -178,8 +183,13 @@ JSON-объект без Markdown и пояснений за его предел
         "Content-Type": "application/json",
     }
     site_url = os.environ.get("OPENROUTER_SITE_URL", "").strip()
-    site_name = os.environ.get("OPENROUTER_SITE_NAME", "Учебное Flask приложение").strip()
-    if site_url:
+    raw_site_name = os.environ.get("OPENROUTER_SITE_NAME", "Flask NLP Lab 3").strip()
+
+    # HTTP header values must be ASCII-compatible. Remove any non-ASCII
+    # characters from optional metadata so a localized site title cannot
+    # cause UnicodeEncodeError before the request reaches OpenRouter.
+    site_name = raw_site_name.encode("ascii", "ignore").decode("ascii").strip()
+    if site_url and site_url.isascii():
         headers["HTTP-Referer"] = site_url
     if site_name:
         headers["X-Title"] = site_name

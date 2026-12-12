@@ -93,6 +93,32 @@ class NLPServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(nlp_service.NLPServiceError, "лимит бесплатных запросов"):
             nlp_service.analyze_text("Тест", "ru")
 
+    @patch.dict(os.environ, {
+        "OPENROUTER_API_KEY": "test-key",
+        "OPENROUTER_SITE_NAME": "Учебное Flask приложение",
+    })
+    @patch("nlp_service.requests.post")
+    def test_non_ascii_site_name_is_removed_from_http_headers(self, post):
+        post.return_value = self._api_response({
+            "sentiment": "neutral",
+            "sentiment_score": 0,
+            "summary": "Тест.",
+            "explanation": "Нейтральный текст.",
+            "keywords": [],
+            "entities": [],
+        })
+        nlp_service.analyze_text("Проверка заголовков.", "ru")
+        headers = post.call_args.kwargs["headers"]
+        self.assertTrue(all(value.isascii() for value in headers.values()))
+        self.assertEqual(headers["X-Title"], "Flask")
+
+    @patch.dict(os.environ, {"OPENROUTER_API_KEY": "неверный ключ"})
+    @patch("nlp_service.requests.post")
+    def test_non_ascii_api_key_returns_clear_error(self, post):
+        with self.assertRaisesRegex(nlp_service.NLPServiceError, "недопустимые символы"):
+            nlp_service.analyze_text("Тестовый текст", "ru")
+        post.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
