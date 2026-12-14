@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Прогнозирование электропотребления</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1120px; margin: 38px auto; padding: 0 20px; color: #20242b; line-height: 1.5; background: #f7f8fa; }
+        .card { background: #fff; border: 1px solid #e0e3e8; border-radius: 14px; padding: 24px; margin-bottom: 18px; }
+        h1 { margin: 0 0 7px; }
+        h2 { font-size: 1.2rem; margin-top: 0; }
+        .muted { color: #68717d; }
+        .details { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 15px; }
+        .metrics { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+        .metric { background: #f3f6fa; padding: 14px; border-radius: 10px; flex: 1 1 180px; }
+        .metric span { display: block; color: #68717d; font-size: .88rem; }
+        .metric strong { display: block; font-size: 1.55rem; margin-top: 4px; }
+        .chart { width: 100%; overflow-x: auto; margin-top: 10px; }
+        .chart svg { display: block; width: 100%; min-width: 680px; height: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e6e9ed; }
+        th { background: #f4f6f8; }
+        .table-wrap { overflow-x: auto; }
+        .note { background: #f3f6fa; border-left: 4px solid #7894b4; border-radius: 8px; padding: 13px 15px; }
+        .button { display: inline-block; padding: 10px 15px; border: 1px solid #253247; border-radius: 8px; background: #253247; color: white; text-decoration: none; margin-right: 8px; }
+        .button.secondary { background: white; color: #253247; }
+        .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        @media (max-width: 760px) { body { margin: 18px auto; } .card { padding: 17px; } .columns { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>Прогнозирование электропотребления</h1>
+    <p class="muted">Модель линейной регрессии оценивает месячное потребление по историческому ряду, учитывая общий тренд и сезонные изменения.</p>
+    <div class="details">
+        <span><strong>Данные:</strong> учебный временной ряд</span>
+        <span><strong>Период:</strong> {{ result.date_start }} – {{ result.date_end }}</span>
+        <span><strong>Наблюдений:</strong> {{ result.dataset_size }}</span>
+        <span><strong>Обучение:</strong> {{ result.train_size }}</span>
+        <span><strong>Тест:</strong> {{ result.test_size }}</span>
+    </div>
+    <div class="metrics">
+        <div class="metric"><span>MAE на тестовой выборке</span><strong>{{ "%.2f"|format(result.mae) }}</strong><span>МВт·ч</span></div>
+        <div class="metric"><span>RMSE на тестовой выборке</span><strong>{{ "%.2f"|format(result.rmse) }}</strong><span>МВт·ч</span></div>
+        <div class="metric"><span>Период прогноза</span><strong>12 месяцев</strong><span>Декабрь 2026 – ноябрь 2027</span></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Исторические значения и прогноз</h2>
+    <p class="muted">Синяя линия показывает исторические данные. Оранжевая линия отражает прогноз на тестовом периоде, зелёная пунктирная линия показывает прогноз на следующие 12 месяцев.</p>
+    <div class="chart">{{ result.chart_svg|safe }}</div>
+</div>
+
+<div class="columns">
+    <section class="card">
+        <h2>Проверка на тестовой выборке</h2>
+        <p class="muted">Последние 12 месяцев исторических данных не участвовали в обучении модели. Для них рассчитаны прогноз и ошибки.</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Месяц</th><th>Факт, МВт·ч</th><th>Прогноз, МВт·ч</th><th>Ошибка</th></tr></thead>
+                <tbody>
+                {% for row in result.test_rows %}
+                    <tr><td>{{ row.month }}</td><td>{{ "%.2f"|format(row.actual) }}</td><td>{{ "%.2f"|format(row.predicted) }}</td><td>{{ "%.2f"|format(row.error) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="card">
+        <h2>Прогноз на декабрь 2026 — ноябрь 2027</h2>
+        <p class="muted">После проверки качества модель была обучена повторно на всех 119 исторических наблюдениях. Ниже приведены значения на следующий год.</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Месяц</th><th>Прогноз, МВт·ч</th></tr></thead>
+                <tbody>
+                {% for row in result.future_rows %}
+                    <tr><td>{{ row.month }}</td><td>{{ "%.2f"|format(row.predicted) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<div class="card">
+    <h2>Использованная математическая модель</h2>
+    <p>Применена множественная линейная регрессия из библиотеки scikit-learn. В качестве входных признаков используются номер месяца в ряду и периодические функции, описывающие сезонность с годовым и полугодовым периодом.</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Параметр</th><th>Значение</th></tr></thead>
+            <tbody>
+            {% for parameter in result.parameter_rows %}
+                <tr><td>{{ parameter.name }}</td><td>{{ "%.4f"|format(parameter.value) }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="note">Набор данных сформирован для учебной работы на основе заданного тренда, сезонной составляющей и воспроизводимого случайного шума. Он не является фактической статистикой энергоснабжающей организации. MAE и RMSE рассчитаны на отложенных 12 месяцах с декабря 2025 по ноябрь 2026 года.</p>
+    <a class="button" href="/">На главную</a>
+    <a class="button secondary" href="/classifier">Классификатор Iris</a>
+    <a class="button secondary" href="/modernization">Модернизация</a>
+</div>
+</body>
+</html>

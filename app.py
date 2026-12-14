@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash
 from agile_data import SPRINTS, STATUS_LABELS, TEAM_ROLES
 from ml_model import FEATURE_LABELS, get_model_cache_info, predict_flower, train_and_evaluate
 from nlp_service import NLPServiceError, analyze_text, get_analysis_cache_info
+from forecast_model import forecast_and_evaluate
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -214,6 +215,12 @@ def modernization():
         nlp_cache=get_analysis_cache_info(),
         model_cache=get_model_cache_info(),
     )
+
+
+@app.route("/forecast")
+def forecast():
+    result = forecast_and_evaluate()
+    return render_template("forecast.html", result=result)
 
 
 @app.route("/health")
