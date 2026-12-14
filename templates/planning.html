@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Планирование проекта</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1440px; margin: 30px auto; padding: 0 20px; color: #20242b; line-height: 1.5; background: #f5f7fa; }
+        .card { background: #fff; border: 1px solid #e0e5eb; border-radius: 14px; padding: 22px; margin-bottom: 18px; }
+        h1 { margin: 0 0 8px; font-size: 1.9rem; }
+        h2 { font-size: 1.2rem; margin: 0 0 14px; }
+        h3 { font-size: 1rem; margin: 0 0 10px; }
+        .muted { color: #687485; }
+        .topline { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; border: 1px solid #26384d; border-radius: 8px; background: #26384d; color: #fff; cursor: pointer; text-decoration: none; font: inherit; }
+        .button.secondary { background: white; color: #26384d; }
+        .button.danger { background: white; color: #a13d3d; border-color: #d7aaaa; }
+        .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 18px; }
+        .metric { padding: 14px; background: #f2f5f9; border-radius: 10px; }
+        .metric span { display: block; color: #687485; font-size: .85rem; }
+        .metric strong { display: block; font-size: 1.55rem; margin-top: 4px; }
+        .progress-track { height: 10px; border-radius: 10px; overflow: hidden; background: #e6ebf1; margin-top: 8px; }
+        .progress-track div { height: 100%; background: #3878ae; width: 0; transition: width .2s; }
+        .notice { padding: 11px 14px; border-radius: 9px; background: #eef5fb; color: #315777; margin-top: 12px; }
+        .notice.warning { background: #fff5e7; color: #84561d; }
+        .chart-wrap { overflow-x: auto; border: 1px solid #e7ebf0; border-radius: 10px; background: #fff; }
+        #ganttChart { display: block; min-width: 100%; }
+        .table-wrap { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1050px; }
+        th, td { padding: 9px 8px; border-bottom: 1px solid #e8ecf1; text-align: left; vertical-align: middle; }
+        th { background: #f4f6f9; color: #425065; font-size: .88rem; }
+        td input, td select, .form-grid input, .form-grid select, textarea { width: 100%; padding: 8px; border: 1px solid #cbd4df; border-radius: 7px; font: inherit; min-width: 90px; }
+        td .title-input { min-width: 230px; }
+        td .owner-input { min-width: 170px; }
+        td .date-input { min-width: 135px; }
+        td .small-input { min-width: 72px; }
+        .status-done { color: #26734e; font-weight: 700; }
+        .status-doing { color: #9a641e; font-weight: 700; }
+        .status-todo { color: #627186; font-weight: 700; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .form-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1.5fr 1fr; gap: 12px; }
+        label { display: block; font-size: .88rem; font-weight: 600; }
+        label input, label select { margin-top: 6px; }
+        .change { border-left: 4px solid #6c8dae; background: #f6f8fb; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+        .change strong { display: block; margin-bottom: 4px; }
+        .resource-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e8ecf1; align-items: center; }
+        .load-track { height: 9px; background: #e8edf2; border-radius: 8px; overflow: hidden; }
+        .load-track span { display: block; height: 100%; background: #4b8a78; }
+        .load-track span.over { background: #c36b56; }
+        .small { font-size: .85rem; }
+        .footer-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 16px; }
+        @media (max-width: 900px) { .metrics { grid-template-columns: repeat(3, 1fr); } .form-grid { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+        @media (max-width: 600px) { body { margin: 14px auto; padding: 0 10px; } .card { padding: 15px; } .metrics { grid-template-columns: repeat(2, 1fr); } .form-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<section class="card">
+    <div class="topline">
+        <div>
+            <h1>Планирование и управление проектом</h1>
+            <div class="muted">{{ project_title }}</div>
+            <div class="muted small">Базовый период: {{ project_start }} — {{ project_end }}. Даты и статусы можно корректировать в таблице.</div>
+        </div>
+        <div class="actions">
+            <a class="button secondary" href="/">На главную</a>
+            <button class="button" id="savePlan" type="button">Сохранить план</button>
+            <button class="button danger" id="resetPlan" type="button">Сбросить изменения</button>
+        </div>
+    </div>
+    <div class="metrics">
+        <div class="metric"><span>Задач в плане</span><strong id="taskCount">{{ summary.task_count }}</strong></div>
+        <div class="metric"><span>Общая готовность</span><strong id="progressValue">{{ summary.progress }}%</strong><div class="progress-track"><div id="overallProgress" style="width: {{ summary.progress }}%"></div></div></div>
+        <div class="metric"><span>Выполнено</span><strong id="completedCount">{{ summary.completed_count }}</strong></div>
+        <div class="metric"><span>В работе</span><strong id="doingCount">{{ summary.doing_count }}</strong></div>
+        <div class="metric"><span>Есть просрочка</span><strong id="overdueCount">{{ summary.overdue_count }}</strong></div>
+    </div>
+    <div class="notice" id="saveNotice">План загружен. Изменения можно сохранить в этом браузере.</div>
+</section>
+
+<section class="card">
+    <h2>Диаграмма Ганта</h2>
+    <p class="muted">Полосы и шкала времени строятся программно по датам задач. При изменении сроков, добавлении или удалении задачи диаграмма обновляется.</p>
+    <div class="chart-wrap"><svg id="ganttChart" role="img" aria-label="Диаграмма Ганта проекта"></svg></div>
+</section>
+
+<section class="card">
+    <h2>Календарный план и контроль выполнения</h2>
+    <p class="muted">Можно изменять название, сроки, ответственного, трудозатраты, статус и процент выполнения. Для фиксации результата нажми «Сохранить план».</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Задача</th><th>Начало</th><th>Окончание</th><th>Ответственный</th><th>Часы</th><th>Статус</th><th>Готовность, %</th><th>Предшественник</th><th></th></tr></thead>
+            <tbody id="taskRows"></tbody>
+        </table>
+    </div>
+    <div class="footer-actions"><button class="button" id="savePlanBottom" type="button">Сохранить изменения</button></div>
+</section>
+
+<section class="card">
+    <h2>Добавление задачи или нового требования</h2>
+    <div class="form-grid">
+        <label>Название задачи<input id="newTitle" type="text" placeholder="Например, подключить новый сервис"></label>
+        <label>Начало<input id="newStart" type="date" value="2026-12-14"></label>
+        <label>Окончание<input id="newEnd" type="date" value="2026-12-16"></label>
+        <label>Ответственный<select id="newOwner">{% for resource in resources %}<option value="{{ resource.name }}">{{ resource.name }}</option>{% endfor %}</select></label>
+        <label>Трудозатраты, ч<input id="newEffort" type="number" min="1" max="1000" value="12"></label>
+    </div>
+    <button class="button" id="addTask" type="button">Добавить в план</button>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <h2>Распределение ресурсов</h2>
+        <p class="muted small">Нагрузка рассчитывается по трудозатратам задач и доступной занятости роли. Значение выше 100% обозначает возможную перегрузку.</p>
+        <div id="resourceLoads"></div>
+    </div>
+    <div class="card">
+        <h2>Изменения и корректировки плана</h2>
+        <div id="changeLog"></div>
+        <label>Причина новой корректировки<textarea id="changeReason" rows="3" placeholder="Укажите проблему, изменение требований или перенос срока"></textarea></label>
+        <button class="button" id="addChange" type="button">Зафиксировать изменение</button>
+    </div>
+</section>
+
+<section class="card">
+    <h2>Роли и зоны ответственности</h2>
+    <div class="table-wrap">
+        <table style="min-width: 500px">
+            <thead><tr><th>Ресурс</th><th>Доступность</th><th>Зона ответственности</th></tr></thead>
+            <tbody>
+            {% for resource in resources %}<tr><td>{{ resource.name }}</td><td>{{ (resource.capacity * 100)|int }}%</td><td>{{ resource.role }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small">Для учебного проекта роли распределены по функциям. Один участник может совмещать несколько ролей.</p>
+</section>
+
+<script>
+const initialTasks = {{ tasks|tojson }};
+const resources = {{ resources|tojson }};
+const initialChanges = {{ changes|tojson }};
+const storageKey = "smprog_lab8_project_plan_v1";
+const statusNames = {todo: "Запланировано", doing: "В работе", done: "Выполнено"};
+const statusColors = {todo: "#8795a7", doing: "#d39b43", done: "#47866d"};
+let tasks = structuredClone(initialTasks);
+let changes = structuredClone(initialChanges);
+let dirty = false;
+
+function parseDay(value) {
+    const parts = value.split("-").map(Number);
+    return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+}
+
+function dayDiff(a, b) {
+    return Math.round((parseDay(b) - parseDay(a)) / 86400000);
+}
+
+function dateText(value) {
+    return new Date(parseDay(value)).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC"});
+}
+
+function escapeXml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}[char]));
+}
+
+function markDirty(message) {
+    dirty = true;
+    document.getElementById("saveNotice").textContent = message || "Есть несохранённые изменения. Нажми «Сохранить план», чтобы они остались в этом браузере.";
+    document.getElementById("saveNotice").classList.add("warning");
+}
+
+function renderTaskRows() {
+    const body = document.getElementById("taskRows");
+    body.replaceChildren();
+    tasks.forEach(task => {
+        const row = document.createElement("tr");
+        row.dataset.id = task.id;
+        const title = document.createElement("td");
+        const titleInput = document.createElement("input");
+        titleInput.className = "title-input";
+        titleInput.value = task.title;
+        titleInput.dataset.field = "title";
+        title.append(titleInput);
+        row.append(title);
+        row.append(makeInputCell(task, "start", "date", "date-input"));
+        row.append(makeInputCell(task, "end", "date", "date-input"));
+        const ownerCell = document.createElement("td");
+        const ownerSelect = document.createElement("select");
+        ownerSelect.className = "owner-input";
+        ownerSelect.dataset.field = "owner";
+        resources.forEach(resource => {
+            const option = document.createElement("option");
+            option.value = resource.name;
+            option.textContent = resource.name;
+            option.selected = resource.name === task.owner;
+            ownerSelect.append(option);
+        });
+        ownerCell.append(ownerSelect);
+        row.append(ownerCell);
+        row.append(makeInputCell(task, "effort", "number", "small-input", 1, 1000));
+        const statusCell = document.createElement("td");
+        const statusSelect = document.createElement("select");
+        statusSelect.dataset.field = "status";
+        Object.entries(statusNames).forEach(([value, name]) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = name;
+            option.selected = value === task.status;
+            statusSelect.append(option);
+        });
+        statusCell.append(statusSelect);
+        row.append(statusCell);
+        row.append(makeInputCell(task, "progress", "number", "small-input", 0, 100));
+        const predecessor = document.createElement("td");
+        predecessor.textContent = task.predecessor || "—";
+        row.append(predecessor);
+        const removeCell = document.createElement("td");
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button danger";
+        remove.textContent = "Удалить";
+        remove.addEventListener("click", () => {
+            tasks = tasks.filter(item => item.id !== task.id);
+            renderTaskRows();
+            refreshDashboard();
+            markDirty();
+        });
+        removeCell.append(remove);
+        row.append(removeCell);
+        body.append(row);
+    });
+}
+
+function makeInputCell(task, field, type, className, min, max) {
+    const cell = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = type;
+    input.className = className || "";
+    input.value = task[field];
+    input.dataset.field = field;
+    if (min !== undefined) input.min = min;
+    if (max !== undefined) input.max = max;
+    cell.append(input);
+    return cell;
+}
+
+function updateTaskFromRow(event) {
+    const field = event.target.dataset.field;
+    const row = event.target.closest("tr[data-id]");
+    if (!field || !row) return;
+    const task = tasks.find(item => item.id === Number(row.dataset.id));
+    if (!task) return;
+    let value = event.target.value;
+    if (field === "progress" || field === "effort") value = Number(value);
+    if (field === "progress") value = Math.max(0, Math.min(100, value));
+    if (field === "effort") value = Math.max(1, Math.min(1000, value));
+    task[field] = value;
+    if (field === "status" && value === "done") task.progress = 100;
+    if (field === "status" && value !== "done" && task.progress === 100) task.progress = 90;
+    if (field === "progress" && value === 100) task.status = "done";
+    markDirty();
+    refreshDashboard();
+    if (field === "status" || field === "progress") renderTaskRows();
+}
+
+document.getElementById("taskRows").addEventListener("change", updateTaskFromRow);
+
+function calculateMetrics() {
+    const effort = tasks.reduce((sum, task) => sum + Number(task.effort || 0), 0);
+    const progress = effort ? tasks.reduce((sum, task) => sum + Number(task.effort || 0) * Number(task.progress || 0), 0) / effort : 0;
+    const today = new Date();
+    const todayValue = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    const overdue = tasks.filter(task => task.status !== "done" && parseDay(task.end) < todayValue).length;
+    const resourceStats = resources.map(resource => {
+        const days = {};
+        const ownTasks = tasks.filter(task => task.owner === resource.name);
+        ownTasks.forEach(task => {
+            const duration = Math.max(1, dayDiff(task.start, task.end) + 1);
+            if (dayDiff(task.start, task.end) < 0) return;
+            const dailyHours = Number(task.effort) / duration;
+            for (let offset = 0; offset < duration; offset++) {
+                const key = new Date(parseDay(task.start) + offset * 86400000).toISOString().slice(0, 10);
+                days[key] = (days[key] || 0) + dailyHours;
+            }
+        });
+        const peak = Math.max(0, ...Object.values(days));
+        const capacity = Number(resource.capacity) * 8;
+        return {name: resource.name, role: resource.role, capacity, peak, utilization: capacity ? peak / capacity * 100 : 0, effort: ownTasks.reduce((sum, task) => sum + Number(task.effort || 0), 0), count: ownTasks.length};
+    });
+    return {effort, progress, overdue, completed: tasks.filter(task => task.status === "done").length, doing: tasks.filter(task => task.status === "doing").length, todo: tasks.filter(task => task.status === "todo").length, resourceStats};
+}
+
+function renderGantt() {
+    const svg = document.getElementById("ganttChart");
+    if (!tasks.length) {
+        svg.setAttribute("viewBox", "0 0 900 120");
+        svg.setAttribute("width", "900");
+        svg.innerHTML = '<text x="30" y="60" font-size="16" fill="#687485">В плане пока нет задач.</text>';
+        return;
+    }
+    const valid = tasks.filter(task => /^\d{4}-\d{2}-\d{2}$/.test(task.start) && /^\d{4}-\d{2}-\d{2}$/.test(task.end) && dayDiff(task.start, task.end) >= 0);
+    if (!valid.length) return;
+    const first = Math.min(...valid.map(task => parseDay(task.start)));
+    const last = Math.max(...valid.map(task => parseDay(task.end)));
+    const totalDays = Math.max(1, Math.round((last - first) / 86400000) + 1);
+    const baseStart = new Date(first).toISOString().slice(0, 10);
+    const left = 285;
+    const scale = 17;
+    const width = left + totalDays * scale + 35;
+    const top = 72;
+    const rowHeight = 42;
+    const height = top + tasks.length * rowHeight + 30;
+    const pieces = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="#ffffff"/>`];
+    pieces.push(`<text x="18" y="34" font-size="14" font-weight="700" fill="#425065">Задача</text>`);
+    pieces.push(`<text x="${left}" y="34" font-size="14" font-weight="700" fill="#425065">Календарный график</text>`);
+    for (let offset = 0; offset < totalDays; offset++) {
+        const current = new Date(first + offset * 86400000);
+        const x = left + offset * scale;
+        const weekend = current.getUTCDay() === 0 || current.getUTCDay() === 6;
+        if (weekend) pieces.push(`<rect x="${x}" y="${top - 18}" width="${scale}" height="${tasks.length * rowHeight + 18}" fill="#f7f8fa"/>`);
+        if (current.getUTCDay() === 1 || offset === 0) {
+            pieces.push(`<line x1="${x}" y1="${top - 18}" x2="${x}" y2="${height - 20}" stroke="#dfe5ec"/>`);
+            const label = current.toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit", timeZone: "UTC"});
+            pieces.push(`<text x="${x + 2}" y="${top - 27}" font-size="10" fill="#657286">${label}</text>`);
+        }
+    }
+    tasks.forEach((task, index) => {
+        const y = top + index * rowHeight;
+        const validDates = /^\d{4}-\d{2}-\d{2}$/.test(task.start) && /^\d{4}-\d{2}-\d{2}$/.test(task.end) && dayDiff(task.start, task.end) >= 0;
+        pieces.push(`<line x1="0" y1="${y + rowHeight - 1}" x2="${width}" y2="${y + rowHeight - 1}" stroke="#edf0f3"/>`);
+        pieces.push(`<text x="18" y="${y + 17}" font-size="11.5" fill="#344256">${escapeXml(task.title.length > 39 ? task.title.slice(0, 37) + "…" : task.title)}</text>`);
+        pieces.push(`<text x="18" y="${y + 31}" font-size="10" fill="#8792a0">${escapeXml(task.owner)} · ${Number(task.progress) || 0}%</text>`);
+        if (validDates) {
+            const x = left + dayDiff(baseStart, task.start) * scale;
+            const w = Math.max(scale, (dayDiff(task.start, task.end) + 1) * scale - 3);
+            const color = statusColors[task.status] || statusColors.todo;
+            pieces.push(`<rect x="${x}" y="${y + 8}" width="${w}" height="22" rx="5" fill="#e9edf2"/>`);
+            pieces.push(`<rect x="${x}" y="${y + 8}" width="${Math.max(0, w * Math.min(100, Math.max(0, Number(task.progress) || 0)) / 100)}" height="22" rx="5" fill="${color}"/>`);
+            pieces.push(`<rect x="${x}" y="${y + 8}" width="${w}" height="22" rx="5" fill="none" stroke="${color}" stroke-width="1.2"><title>${escapeXml(task.title)}: ${dateText(task.start)} — ${dateText(task.end)}</title></rect>`);
+            if (task.milestone) {
+                const mx = x + w - 2;
+                const my = y + 19;
+                pieces.push(`<path d="M ${mx} ${my - 7} L ${mx + 7} ${my} L ${mx} ${my + 7} L ${mx - 7} ${my} Z" fill="#26384d"/>`);
+            }
+        } else {
+            pieces.push(`<text x="${left}" y="${y + 23}" font-size="11" fill="#b24848">Проверьте даты</text>`);
+        }
+    });
+    pieces.push(`<text x="${left}" y="${height - 6}" font-size="10" fill="#8792a0">Заливка полосы показывает процент выполнения задачи</text>`);
+    pieces.push("</svg>");
+    svg.setAttribute("width", width);
+    svg.setAttribute("height", height);
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.innerHTML = pieces.join("");
+}
+
+function renderResources(stats) {
+    const box = document.getElementById("resourceLoads");
+    box.replaceChildren();
+    stats.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "resource-row";
+        const name = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = item.name;
+        const role = document.createElement("div");
+        role.className = "muted small";
+        role.textContent = item.role;
+        name.append(strong, role);
+        const effort = document.createElement("div");
+        effort.textContent = `${item.effort} ч · ${item.count} задач`;
+        const capacity = document.createElement("div");
+        capacity.textContent = `Пик ${item.peak.toFixed(1)} / ${item.capacity.toFixed(1)} ч`;
+        const track = document.createElement("div");
+        track.className = "load-track";
+        const fill = document.createElement("span");
+        const width = Math.min(100, item.utilization);
+        fill.style.width = `${width}%`;
+        if (item.utilization > 100) fill.classList.add("over");
+        track.append(fill);
+        track.title = `${item.utilization.toFixed(1)}% загрузки`;
+        track.append(document.createElement("br"));
+        const caption = document.createElement("span");
+        caption.className = "small muted";
+        caption.textContent = `${item.utilization.toFixed(0)}% от доступной загрузки`;
+        track.append(caption);
+        row.append(name, effort, capacity, track);
+        box.append(row);
+    });
+}
+
+function renderChanges() {
+    const box = document.getElementById("changeLog");
+    box.replaceChildren();
+    changes.forEach(change => {
+        const item = document.createElement("div");
+        item.className = "change";
+        const title = document.createElement("strong");
+        title.textContent = change.title;
+        const detail = document.createElement("div");
+        detail.textContent = change.detail;
+        const effect = document.createElement("div");
+        effect.className = "muted small";
+        effect.textContent = change.effect || "";
+        item.append(title, detail, effect);
+        box.append(item);
+    });
+}
+
+function refreshDashboard() {
+    const metrics = calculateMetrics();
+    document.getElementById("taskCount").textContent = tasks.length;
+    document.getElementById("progressValue").textContent = `${metrics.progress.toFixed(1)}%`;
+    document.getElementById("overallProgress").style.width = `${Math.max(0, Math.min(100, metrics.progress))}%`;
+    document.getElementById("completedCount").textContent = metrics.completed;
+    document.getElementById("doingCount").textContent = metrics.doing;
+    document.getElementById("overdueCount").textContent = metrics.overdue;
+    renderGantt();
+    renderResources(metrics.resourceStats);
+}
+
+function savePlan() {
+    const payload = {tasks, changes, savedAt: new Date().toISOString()};
+    localStorage.setItem(storageKey, JSON.stringify(payload));
+    dirty = false;
+    const time = new Date(payload.savedAt).toLocaleString("ru-RU");
+    const notice = document.getElementById("saveNotice");
+    notice.textContent = `План сохранён в этом браузере: ${time}.`;
+    notice.classList.remove("warning");
+}
+
+function loadPlan() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+        if (saved && Array.isArray(saved.tasks) && Array.isArray(saved.changes)) {
+            tasks = saved.tasks;
+            changes = saved.changes;
+            if (saved.savedAt) document.getElementById("saveNotice").textContent = `Загружена сохранённая версия плана: ${new Date(saved.savedAt).toLocaleString("ru-RU")}.`;
+        }
+    } catch (error) {
+        localStorage.removeItem(storageKey);
+    }
+}
+
+document.getElementById("savePlan").addEventListener("click", savePlan);
+document.getElementById("savePlanBottom").addEventListener("click", savePlan);
+document.getElementById("resetPlan").addEventListener("click", () => {
+    tasks = structuredClone(initialTasks);
+    changes = structuredClone(initialChanges);
+    localStorage.removeItem(storageKey);
+    renderTaskRows();
+    renderChanges();
+    refreshDashboard();
+    dirty = false;
+    const notice = document.getElementById("saveNotice");
+    notice.textContent = "План возвращён к исходной версии.";
+    notice.classList.remove("warning");
+});
+
+document.getElementById("addTask").addEventListener("click", () => {
+    const title = document.getElementById("newTitle").value.trim();
+    const start = document.getElementById("newStart").value;
+    const end = document.getElementById("newEnd").value;
+    const owner = document.getElementById("newOwner").value;
+    const effort = Number(document.getElementById("newEffort").value);
+    if (!title || !start || !end || dayDiff(start, end) < 0 || !Number.isFinite(effort) || effort < 1 || effort > 1000) {
+        document.getElementById("saveNotice").textContent = "Проверьте название, даты и трудозатраты новой задачи.";
+        document.getElementById("saveNotice").classList.add("warning");
+        return;
+    }
+    const id = Math.max(0, ...tasks.map(task => Number(task.id))) + 1;
+    tasks.push({id, title, start, end, owner, status: "todo", progress: 0, effort, predecessor: "Новая задача", milestone: false});
+    renderTaskRows();
+    refreshDashboard();
+    markDirty("Новая задача добавлена. Сохрани план, чтобы зафиксировать изменение.");
+    document.getElementById("newTitle").value = "";
+});
+
+document.getElementById("addChange").addEventListener("click", () => {
+    const detail = document.getElementById("changeReason").value.trim();
+    if (!detail) return;
+    changes.unshift({title: `Корректировка от ${new Date().toLocaleDateString("ru-RU")}`, detail, effect: "Запись добавлена пользователем в журнал изменений."});
+    renderChanges();
+    markDirty("Корректировка внесена в журнал. Сохрани план, чтобы зафиксировать изменение.");
+    document.getElementById("changeReason").value = "";
+});
+
+loadPlan();
+renderTaskRows();
+renderChanges();
+refreshDashboard();
+</script>
+</body>
+</html>

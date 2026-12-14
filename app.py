@@ -12,6 +12,7 @@ from ml_model import FEATURE_LABELS, get_model_cache_info, predict_flower, train
 from nlp_service import NLPServiceError, analyze_text, get_analysis_cache_info
 from forecast_model import forecast_and_evaluate
 from dss_model import DSS_DEFAULTS, calculate_dss
+from project_plan import PROJECT_TITLE, PROJECT_START, PROJECT_END, PROJECT_TASKS, PROJECT_RESOURCES, PROJECT_CHANGES, STATUS_LABELS as PLAN_STATUS_LABELS, calculate_project_summary
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -237,6 +238,22 @@ def dss():
         error = str(exc)
         result = calculate_dss(DSS_DEFAULTS)
     return render_template("dss.html", values=values, result=result, error=error)
+
+
+@app.route("/planning")
+def planning():
+    summary = calculate_project_summary()
+    return render_template(
+        "planning.html",
+        project_title=PROJECT_TITLE,
+        project_start=PROJECT_START,
+        project_end=PROJECT_END,
+        tasks=PROJECT_TASKS,
+        resources=PROJECT_RESOURCES,
+        changes=PROJECT_CHANGES,
+        summary=summary,
+        status_labels=PLAN_STATUS_LABELS,
+    )
 
 
 @app.route("/health")
