@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Система поддержки принятия решений</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 1180px; margin: 34px auto; padding: 0 20px; color: #20242b; line-height: 1.5; background: #f7f8fa; }
+        .card { background: #fff; border: 1px solid #e0e3e8; border-radius: 14px; padding: 23px; margin-bottom: 18px; }
+        h1 { margin: 0 0 7px; }
+        h2 { font-size: 1.2rem; margin-top: 0; }
+        .muted { color: #68717d; }
+        .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        label { display: block; font-size: .92rem; font-weight: 600; }
+        input, select { width: 100%; margin-top: 6px; padding: 10px 11px; border: 1px solid #cbd2dc; border-radius: 8px; font: inherit; background: white; }
+        .button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 8px 16px; border: 1px solid #253247; border-radius: 8px; background: #253247; color: white; text-decoration: none; cursor: pointer; margin-top: 16px; line-height: 1.4; font-family: inherit; font-size: 15px; text-align: center; vertical-align: middle; }
+        .secondary { background: white; color: #253247; }
+        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+        .metric { background: #f3f6fa; padding: 14px; border-radius: 10px; }
+        .metric span { display: block; color: #68717d; font-size: .86rem; }
+        .metric strong { display: block; font-size: 1.5rem; margin-top: 5px; }
+        .decision { padding: 16px 18px; border-radius: 10px; border-left: 5px solid #2c8a61; background: #edf7f1; }
+        .decision.warning { border-color: #c27a2c; background: #fff6e8; }
+        .decision.danger { border-color: #b94a48; background: #fff0ef; }
+        .chart { width: 100%; overflow-x: auto; margin-top: 12px; }
+        .chart svg { display: block; width: 100%; min-width: 680px; height: auto; }
+        .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .table-wrap { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e6e9ed; }
+        th { background: #f4f6f8; }
+        .formula { background: #f3f6fa; border-radius: 9px; padding: 12px 14px; margin: 8px 0; }
+        .error { background: #fff0ef; border: 1px solid #e7b5b3; color: #842f2d; border-radius: 8px; padding: 12px; margin-bottom: 15px; }
+        @media (max-width: 850px) { .form-grid { grid-template-columns: repeat(2, 1fr); } .metrics { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 620px) { body { margin: 16px auto; } .card { padding: 16px; } .form-grid, .metrics, .columns { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<section class="card">
+    <h1>Система поддержки принятия решений</h1>
+    <p class="muted">Модель управления запасами рассчитывает экономичный размер заказа, страховой запас и точку повторного заказа. Затем выполняется имитация движения товара на складе.</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post">
+        <h2>Исходные данные</h2>
+        <div class="form-grid">
+            <label>Средний спрос за день, ед.<input type="number" name="avg_daily_demand" min="0.01" max="100000" step="0.1" value="{{ values.avg_daily_demand }}" required></label>
+            <label>Отклонение спроса за день<input type="number" name="daily_demand_std" min="0" max="100000" step="0.1" value="{{ values.daily_demand_std }}" required></label>
+            <label>Срок поставки, дней<input type="number" name="lead_time_days" min="1" max="365" step="1" value="{{ values.lead_time_days }}" required></label>
+            <label>Текущий запас, ед.<input type="number" name="current_stock" min="0" max="10000000" step="1" value="{{ values.current_stock }}" required></label>
+            <label>Товар в пути, ед.<input type="number" name="on_order_units" min="0" max="10000000" step="1" value="{{ values.on_order_units }}" required></label>
+            <label>Уровень обслуживания<select name="service_level">{% for level in [90, 95, 97, 99] %}<option value="{{ level }}" {% if values.service_level == level %}selected{% endif %}>{{ level }}%</option>{% endfor %}</select></label>
+            <label>Стоимость оформления заказа<input type="number" name="order_cost" min="0.01" max="1000000000" step="0.01" value="{{ values.order_cost }}" required></label>
+            <label>Хранение одной единицы за год<input type="number" name="annual_holding_cost" min="0.01" max="1000000000" step="0.01" value="{{ values.annual_holding_cost }}" required></label>
+            <label>Период моделирования, дней<select name="horizon_days">{% for days in [30, 60, 90, 120, 180] %}<option value="{{ days }}" {% if values.horizon_days == days %}selected{% endif %}>{{ days }}</option>{% endfor %}</select></label>
+        </div>
+        <button class="button" type="submit">Рассчитать решение</button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>Рекомендация системы</h2>
+    <div class="decision {{ result.risk_class }}">
+        <strong>{{ result.risk_label }}</strong>
+        <div>{{ result.decision }}</div>
+    </div>
+    <div class="metrics">
+        <div class="metric"><span>Экономичный размер заказа EOQ</span><strong>{{ "%.1f"|format(result.eoq) }}</strong><span>единиц</span></div>
+        <div class="metric"><span>Точка повторного заказа</span><strong>{{ "%.1f"|format(result.reorder_point) }}</strong><span>единиц</span></div>
+        <div class="metric"><span>Страховой запас</span><strong>{{ "%.1f"|format(result.safety_stock) }}</strong><span>единиц</span></div>
+        <div class="metric"><span>Покрытие текущей позиции</span><strong>{{ "%.1f"|format(result.days_coverage) }}</strong><span>дней</span></div>
+    </div>
+</section>
+
+<section class="card">
+    <h2>Имитация движения запасов</h2>
+    <p class="muted">Модель рассчитывает спрос по дням на основе среднего спроса и его отклонения. Поступления учитываются через указанный срок поставки. График строится заново из результатов текущего расчёта.</p>
+    <div class="chart">{{ result.simulation.chart_svg|safe }}</div>
+    <div class="metrics">
+        <div class="metric"><span>Заказы за период</span><strong>{{ result.simulation.order_count }}</strong></div>
+        <div class="metric"><span>Дни дефицита</span><strong>{{ result.simulation.stockout_days }}</strong></div>
+        <div class="metric"><span>Фактическое обслуживание</span><strong>{{ "%.1f"|format(result.simulation.service_actual) }}%</strong></div>
+        <div class="metric"><span>Неудовлетворённый спрос</span><strong>{{ "%.1f"|format(result.simulation.unmet_demand) }}</strong><span>единиц</span></div>
+    </div>
+</section>
+
+<div class="columns">
+    <section class="card">
+        <h2>Экономическая оценка</h2>
+        <div class="table-wrap">
+            <table>
+                <tbody>
+                    <tr><th>Годовой спрос</th><td>{{ "%.1f"|format(result.annual_demand) }} ед.</td></tr>
+                    <tr><th>Затраты на оформление заказов</th><td>{{ "%.2f"|format(result.ordering_cost) }}</td></tr>
+                    <tr><th>Затраты на циклический запас</th><td>{{ "%.2f"|format(result.cycle_holding_cost) }}</td></tr>
+                    <tr><th>Затраты на страховой запас</th><td>{{ "%.2f"|format(result.safety_holding_cost) }}</td></tr>
+                    <tr><th>Суммарные годовые затраты</th><td><strong>{{ "%.2f"|format(result.annual_relevant_cost) }}</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="muted">Показатель включает оформление заказов и хранение циклического и страхового запаса. Закупочная стоимость товара не включена.</p>
+    </section>
+    <section class="card">
+        <h2>Параметры модели</h2>
+        <div class="formula">EOQ = √(2 × D × S / H)</div>
+        <div class="formula">SS = z × σ × √L</div>
+        <div class="formula">ROP = d × L + SS</div>
+        <p>D — годовой спрос, S — стоимость размещения заказа, H — годовые затраты хранения единицы, d — средний дневной спрос, σ — отклонение дневного спроса, L — срок поставки, z — коэффициент уровня обслуживания.</p>
+    </section>
+</div>
+
+<section class="card">
+    <h2>Расписание заказов в имитации</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>День заказа</th><th>День поступления</th><th>Количество, ед.</th></tr></thead>
+            <tbody>
+            {% for row in result.order_rows %}<tr><td>{{ row.order_day }}</td><td>{{ row.arrival_day }}</td><td>{{ row.quantity }}</td></tr>{% else %}<tr><td colspan="3">Заказы за выбранный период не потребовались.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <a class="button secondary" href="/">На главную</a>
+    <a class="button secondary" href="/forecast">Прогнозирование</a>
+</section>
+</body>
+</html>

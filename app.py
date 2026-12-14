@@ -11,6 +11,7 @@ from agile_data import SPRINTS, STATUS_LABELS, TEAM_ROLES
 from ml_model import FEATURE_LABELS, get_model_cache_info, predict_flower, train_and_evaluate
 from nlp_service import NLPServiceError, analyze_text, get_analysis_cache_info
 from forecast_model import forecast_and_evaluate
+from dss_model import DSS_DEFAULTS, calculate_dss
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -221,6 +222,21 @@ def modernization():
 def forecast():
     result = forecast_and_evaluate()
     return render_template("forecast.html", result=result)
+
+
+@app.route("/dss", methods=["GET", "POST"])
+def dss():
+    values = dict(DSS_DEFAULTS)
+    error = None
+    if request.method == "POST":
+        values = {key: request.form.get(key, "") for key in DSS_DEFAULTS}
+    try:
+        result = calculate_dss(values)
+        values = result["inputs"]
+    except ValueError as exc:
+        error = str(exc)
+        result = calculate_dss(DSS_DEFAULTS)
+    return render_template("dss.html", values=values, result=result, error=error)
 
 
 @app.route("/health")
