@@ -16,6 +16,9 @@ class FakeResponse:
 
 
 class NLPServiceTests(unittest.TestCase):
+    def setUp(self):
+        nlp_service.clear_analysis_cache()
+
     def _api_response(self, result, model="openrouter/test-free"):
         return FakeResponse({
             "model": model,
@@ -26,7 +29,7 @@ class NLPServiceTests(unittest.TestCase):
         })
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_russian_text_returns_entities_keywords_and_summary(self, post):
         post.return_value = self._api_response({
             "sentiment": "Положительная",
@@ -43,7 +46,7 @@ class NLPServiceTests(unittest.TestCase):
         self.assertEqual(post.call_count, 1)
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_english_negative_sentiment(self, post):
         post.return_value = self._api_response({
             "sentiment": "negative",
@@ -58,7 +61,7 @@ class NLPServiceTests(unittest.TestCase):
         self.assertAlmostEqual(result["sentiment_score"], -0.8)
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_positive_score_is_limited_to_expected_range(self, post):
         post.return_value = self._api_response({
             "sentiment": "positive",
@@ -72,7 +75,7 @@ class NLPServiceTests(unittest.TestCase):
         self.assertEqual(result["sentiment_score"], 1.0)
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_json_code_fence_is_supported(self, post):
         post.return_value = FakeResponse({
             "model": "openrouter/test-free",
@@ -87,7 +90,7 @@ class NLPServiceTests(unittest.TestCase):
             nlp_service.analyze_text("Тестовый текст", "ru")
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_rate_limit_has_readable_message(self, post):
         post.return_value = FakeResponse({"error": {"message": "Rate limit reached"}}, 429)
         with self.assertRaisesRegex(nlp_service.NLPServiceError, "лимит бесплатных запросов"):
@@ -97,7 +100,7 @@ class NLPServiceTests(unittest.TestCase):
         "OPENROUTER_API_KEY": "test-key",
         "OPENROUTER_SITE_NAME": "Учебное Flask приложение",
     })
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_non_ascii_site_name_is_removed_from_http_headers(self, post):
         post.return_value = self._api_response({
             "sentiment": "neutral",
@@ -113,11 +116,44 @@ class NLPServiceTests(unittest.TestCase):
         self.assertEqual(headers["X-Title"], "Flask")
 
     @patch.dict(os.environ, {"OPENROUTER_API_KEY": "неверный ключ"})
-    @patch("nlp_service.requests.post")
+    @patch("nlp_service.http_session.post")
     def test_non_ascii_api_key_returns_clear_error(self, post):
         with self.assertRaisesRegex(nlp_service.NLPServiceError, "недопустимые символы"):
             nlp_service.analyze_text("Тестовый текст", "ru")
         post.assert_not_called()
+
+    @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
+    @patch("nlp_service.http_session.post")
+    def test_identical_text_uses_cached_result(self, post):
+        post.return_value = self._api_response({
+            "sentiment": "positive",
+            "sentiment_score": 0.6,
+            "summary": "Результат кеширования.",
+            "explanation": "Положительная оценка.",
+            "keywords": ["кеш"],
+            "entities": [],
+        })
+        first = nlp_service.analyze_text("Одинаковый текст для кеширования.", "ru")
+        second = nlp_service.analyze_text("Одинаковый текст для кеширования.", "ru")
+        first["keywords"].append("изменение")
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(second["keywords"], ["кеш"])
+        self.assertEqual(nlp_service.get_analysis_cache_info()["hits"], 1)
+
+    @patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"})
+    @patch("nlp_service.http_session.post")
+    def test_cache_is_separate_for_different_texts(self, post):
+        post.return_value = self._api_response({
+            "sentiment": "neutral",
+            "sentiment_score": 0,
+            "summary": "Нейтрально.",
+            "explanation": "Нейтральная оценка.",
+            "keywords": [],
+            "entities": [],
+        })
+        nlp_service.analyze_text("Первый текст.", "ru")
+        nlp_service.analyze_text("Второй текст.", "ru")
+        self.assertEqual(post.call_count, 2)
 
 
 if __name__ == "__main__":

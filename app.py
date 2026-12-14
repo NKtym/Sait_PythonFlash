@@ -1,14 +1,18 @@
 import math
 import os
+from contextlib import contextmanager
+from functools import lru_cache
+
 import psycopg2
 from flask import Flask, render_template, request
 from werkzeug.security import generate_password_hash
 
-from ml_model import FEATURE_LABELS, predict_flower, train_and_evaluate
-from nlp_service import NLPServiceError, analyze_text
-from agile_data import SPRINTS, TEAM_ROLES, STATUS_LABELS
+from agile_data import SPRINTS, STATUS_LABELS, TEAM_ROLES
+from ml_model import FEATURE_LABELS, get_model_cache_info, predict_flower, train_and_evaluate
+from nlp_service import NLPServiceError, analyze_text, get_analysis_cache_info
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
 
 def get_database_url():
@@ -22,8 +26,19 @@ def get_connection():
     return psycopg2.connect(get_database_url())
 
 
+@contextmanager
+def database_connection():
+    connection = get_connection()
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+@lru_cache(maxsize=1)
 def ensure_users_table():
-    with get_connection() as conn:
+    with database_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -36,7 +51,14 @@ def ensure_users_table():
                 )
                 """
             )
-        conn.commit()
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    return response
 
 
 @app.route("/")
@@ -61,7 +83,7 @@ def register():
         else:
             try:
                 ensure_users_table()
-                with get_connection() as conn:
+                with database_connection() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
                             """
@@ -72,7 +94,6 @@ def register():
                             (name, email, generate_password_hash(password)),
                         )
                         user_id = cur.fetchone()[0]
-                    conn.commit()
                 message = f"Регистрация выполнена. Ваш ID: {user_id}."
             except psycopg2.errors.UniqueViolation:
                 error = "Пользователь с таким email уже зарегистрирован."
@@ -85,10 +106,9 @@ def register():
 
 @app.route("/admin")
 def admin():
-    """Simple admin page showing registered users (without password hashes)."""
     try:
         ensure_users_table()
-        with get_connection() as conn:
+        with database_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -101,7 +121,11 @@ def admin():
         return render_template("admin.html", users=users)
     except Exception as exc:
         app.logger.exception("Admin page database error: %s", exc)
-        return render_template("admin.html", users=[], error="Не удалось получить данные из базы данных."), 500
+        return render_template(
+            "admin.html",
+            users=[],
+            error="Не удалось получить данные из базы данных.",
+        ), 500
 
 
 @app.route("/classifier", methods=["GET", "POST"])
@@ -175,7 +199,6 @@ def nlp():
 
 @app.route("/agile")
 def agile():
-    """Project board for the two educational Agile sprints."""
     return render_template(
         "agile.html",
         sprints=SPRINTS,
@@ -184,10 +207,19 @@ def agile():
     )
 
 
+@app.route("/modernization")
+def modernization():
+    return render_template(
+        "modernization.html",
+        nlp_cache=get_analysis_cache_info(),
+        model_cache=get_model_cache_info(),
+    )
+
+
 @app.route("/health")
 def health():
     try:
-        with get_connection() as conn:
+        with database_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 cur.fetchone()
@@ -195,6 +227,11 @@ def health():
     except Exception as exc:
         app.logger.warning("Health check: PostgreSQL is unavailable: %s", exc)
         return {"status": "ok", "database": "unavailable"}, 200
+
+
+@app.errorhandler(413)
+def request_too_large(error):
+    return "Размер запроса превышает допустимый предел.", 413
 
 
 if __name__ == "__main__":

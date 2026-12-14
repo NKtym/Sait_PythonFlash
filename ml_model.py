@@ -1,4 +1,3 @@
-"""Обучение и оценка модели классификации набора Iris."""
 
 from functools import lru_cache
 
@@ -26,7 +25,6 @@ FEATURE_LABELS = [
 
 @lru_cache(maxsize=1)
 def train_and_evaluate():
-    """Загружает данные, обучает модель и один раз вычисляет метрики."""
     dataset = load_iris()
     X = dataset.data
     y = dataset.target
@@ -80,7 +78,6 @@ def train_and_evaluate():
 
 
 def predict_flower(features):
-    """Возвращает предсказанный класс и вероятности для четырёх признаков."""
     result = train_and_evaluate()
     model = result["model"]
     prediction = int(model.predict([features])[0])
@@ -111,3 +108,8 @@ if __name__ == "__main__":
     print("Матрица ошибок:")
     for row in result["confusion_matrix"]:
         print(row)
+
+
+def get_model_cache_info():
+    info = train_and_evaluate.cache_info()
+    return {"hits": info.hits, "misses": info.misses, "maxsize": info.maxsize, "currsize": info.currsize}
